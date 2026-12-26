@@ -1,10 +1,16 @@
 <!DOCTYPE html>
+<!--
+  設定頁。每一個 <section class="card"> 是一張白色卡片，也就是一類設定。
+  外觀寫在 options.css，讀取與儲存設定寫在 options.js。
+  name 相同的 radio（單選按鈕）是同一組，只能選一個；value 是實際儲存的值。
+-->
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>截圖與裁切：設定</title>
   <link rel="icon" href="icons/icon-32.png">
+  <!-- 先套用深色或淺色，再載入樣式，避免畫面閃一下 -->
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="options.css">
@@ -21,6 +27,7 @@
     </header>
 
     <section class="card">
+      <!-- 圖片要存到哪裡 -->
       <h2>下載位置</h2>
 
       <label class="option">
@@ -31,6 +38,7 @@
         </span>
       </label>
 
+      <!-- 選擇「下載」資料夾時才能使用的細項（由 options.js 依 data-for 判斷） -->
       <div class="sub" data-for="downloads">
         <label class="field">
           <span>子資料夾</span>
@@ -52,6 +60,7 @@
         </span>
       </label>
 
+      <!-- 選擇「自訂資料夾」時才能使用的細項 -->
       <div class="sub" data-for="folder">
         <div class="folderRow">
           <span id="folderName" class="folderName">尚未選擇資料夾</span>
@@ -73,6 +82,7 @@
     </section>
 
     <section class="card">
+      <!-- 存成 PNG、JPEG 或 WebP，以及圖片品質 -->
       <h2>圖片格式</h2>
 
       <label class="option">
@@ -99,6 +109,7 @@
         </span>
       </label>
 
+      <!-- 選擇 PNG 時停用，因為 PNG 沒有品質可以調整 -->
       <div id="qualityRow" class="sub">
         <label class="field">
           <span>品質：<output id="qualityValue">90</output></span>
@@ -109,6 +120,7 @@
     </section>
 
     <section class="card">
+      <!-- 多大的圖片才要偵測 -->
       <h2>圖片偵測</h2>
 
       <label class="field">
@@ -123,6 +135,7 @@
     </section>
 
     <section class="card">
+      <!-- 淺色或深色 -->
       <h2>外觀</h2>
 
       <label class="option">
@@ -153,12 +166,14 @@
     </section>
 
     <section class="card">
+      <!-- 目前的快捷鍵，清單內容由 options.js 填入 -->
       <h2>快捷鍵</h2>
       <ul id="shortcutList" class="shortcuts"></ul>
       <button id="shortcutsButton" type="button" class="secondary">變更快捷鍵</button>
       <p class="help">快捷鍵若與其他程式衝突，可以在 Chrome 的快捷鍵設定頁修改。</p>
     </section>
 
+    <!-- 「已儲存設定」等訊息 -->
     <p id="status" class="status" role="status" aria-live="polite"></p>
   </main>
 </body>

@@ -1,9 +1,15 @@
 <!DOCTYPE html>
+<!--
+  工具列選單：按工具列圖示時跳出的小視窗。
+  HTML 只決定「有哪些東西」；外觀寫在 popup.css，按下按鈕要做什麼寫在 popup.js。
+  元素的 id（例如 captureButton）是給 popup.js 尋找用的，改名時兩邊要一起改。
+-->
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>截圖與裁切</title>
+  <!-- 先套用深色或淺色，再載入樣式，避免畫面閃一下 -->
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="popup.css">
@@ -11,6 +17,7 @@
 </head>
 <body>
   <main class="container">
+    <!-- 圖示與標題 -->
     <header class="brand">
       <img src="icons/icon-48.png" alt="" width="32" height="32">
       <div>
@@ -19,6 +26,7 @@
       </div>
     </header>
 
+    <!-- 主要按鈕。svg 是用線條畫出的小圖示，hidden 表示一開始先隱藏 -->
     <div class="actions">
       <button id="captureButton" type="button" class="primary">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -58,6 +66,7 @@
     <!-- 截圖進度與結果；沒有訊息時隱藏 -->
     <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 
+    <!-- 使用說明 -->
     <ul class="tips">
       <li>先切換到要截取的網頁，再按上方按鈕。</li>
       <li>按「→」鍵可以看下一張圖片的網頁，可用「翻頁截圖」自動逐頁擷取，每頁一張圖；圖片要點開彈窗才會顯示時，請先點開彈窗再開始。</li>

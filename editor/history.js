@@ -2,16 +2,22 @@
 //
 // 每次操作結束後呼叫 recordHistory()，與目前這一筆相同時不會重複記錄。
 // 拖曳進行中不記錄，等放開滑鼠後才記錄一次。
+//
+// 原理：每次操作後拍一張「狀態的快照」放進 entries，index 指著目前是第幾張。
+//   復原 = index 往前一張，套用那張快照；重做 = 往後一張。
 
 import { dom } from "./dom.js";
 import { state } from "./state.js";
 
+// 最多記住 100 步，超過時丟掉最舊的。
 const LIMIT = 100;
 
 let entries = [];
 let index = -1;
 let afterRestore = () => {};
 
+// 把目前的狀態轉成一段文字（JSON），方便保存與比較是否相同。
+// Set 與 Map 不能直接轉成 JSON，所以先用 [...x] 變成陣列。
 function snapshot() {
   return JSON.stringify({
     selection: state.selection,
@@ -26,6 +32,7 @@ function snapshot() {
   });
 }
 
+// 把快照的內容放回 state，再更新畫面。
 function apply(entry) {
   const data = JSON.parse(entry);
 
@@ -49,6 +56,7 @@ function apply(entry) {
   afterRestore();
 }
 
+// 沒有上一步或下一步時，停用對應的按鈕。
 function updateButtons() {
   dom.undoButton.disabled = index <= 0;
   dom.redoButton.disabled = index < 0 || index >= entries.length - 1;
@@ -67,6 +75,7 @@ export function resetHistory() {
   updateButtons();
 }
 
+// 記錄目前的狀態。
 export function recordHistory() {
   if (!state.loaded || index < 0) return;
 
@@ -77,6 +86,7 @@ export function recordHistory() {
 
   if (entry === entries[index]) return;
 
+  // 復原之後又做了新的操作：原本可以重做的紀錄已經沒有意義，先丟掉。
   entries = entries.slice(0, index + 1);
   entries.push(entry);
 
@@ -88,6 +98,7 @@ export function recordHistory() {
   updateButtons();
 }
 
+// 復原。回傳是否真的有復原。
 export function undo() {
   if (index <= 0) return false;
 
@@ -98,6 +109,7 @@ export function undo() {
   return true;
 }
 
+// 重做。回傳是否真的有重做。
 export function redo() {
   if (index >= entries.length - 1) return false;
 

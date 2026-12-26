@@ -1,4 +1,5 @@
 // 暫存自動清除：編輯頁關閉時清除它使用的暫存；瀏覽器重新啟動或擴充功能更新時清除遺留的暫存。
+// 截圖只是暫時存放，不清除會一直占用硬碟空間。
 
 import { STORAGE_KEYS } from "../lib/constants.js";
 import { clearAllCaptures, deleteCapture } from "../lib/db.js";
@@ -21,6 +22,7 @@ export async function handleTabRemoved(tabId) {
     }
 
     const captureTabs = stored[STORAGE_KEYS.captureTabs] || {};
+    // captureTabs 記錄「哪個分頁用了哪張截圖」；關閉的不是編輯頁時，這裡會是 undefined。
     const captureId = captureTabs[tabId];
 
     if (captureId) {

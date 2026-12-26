@@ -440,6 +440,7 @@ section {
    操作分組：標題、群組與徽章
    ========================================================== */
 
+/* 標題旁顯示目前模式的小標籤 */
 .badge {
   display: inline-block;
   margin-left: 4px;
@@ -451,6 +452,7 @@ section {
   border-radius: 12px;
 }
 
+/* 預覽區上方的按鈕列 */
 .canvasToolbar {
   display: flex;
   align-items: center;
@@ -466,6 +468,7 @@ section {
   padding: 10px 20px 0;
 }
 
+/* 一組相關的按鈕，加上小標題 */
 .controlGroup {
   display: flex;
   flex-direction: column;

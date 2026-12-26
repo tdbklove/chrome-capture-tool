@@ -2,6 +2,9 @@
 //
 // 適用於按「→」鍵可以切換下一張圖片的網頁（看圖彈窗、相簿、漫畫閱讀器等）：
 // 擷取畫面中的主圖 → 模擬按下「→」鍵 → 等待換成下一張 → 重複，每頁輸出一張圖片。
+//
+// 主要函式是最下面的 capturePages()，上面的都是它用到的小工具。
+// 難的地方在於「怎麼知道已經換到下一張」：網頁不會通知我們，只能每 0.2 秒看一次（這種做法叫輪詢）。
 
 import { saveCapture } from "../lib/db.js";
 import { findMainImageInPage, pressArrowRightInPage } from "../lib/page-scripts.js";
@@ -38,6 +41,7 @@ const LOW_RES_GRACE_MS = 4000;
 // 主圖位置連續相同的次數（約 0.6 秒），用來確認換頁動畫已經結束。
 const STABLE_POLLS = 3;
 
+// 兩個範圍是否幾乎相同（相差不到 1 像素），用來判斷圖片是否停止移動。
 function sameRect(a, b) {
   return (
     Math.abs(a.x - b.x) < 1 &&
@@ -55,6 +59,7 @@ function sameRect(a, b) {
 // 或 { status: "stopped" }（使用者要求停止）。
 async function waitForMainImage(tabId, minSize, previousSignature, changeTimeoutMs) {
   const startedAt = Date.now();
+  // changedAt：發現換圖的時間；stableCount：連續幾次位置相同；latest：最後看到的新圖片。
   let changedAt = null;
   let last = null;
   let stableCount = 0;
@@ -77,6 +82,7 @@ async function waitForMainImage(tabId, minSize, previousSignature, changeTimeout
         return { status: "no-change" };
       }
     } else {
+      // 只有 changedAt 還沒有值時才設定，也就是只記錄第一次發現換圖的時間。
       changedAt ??= now;
 
       const same = last && last.signature === main.signature && sameRect(last.rect, main.rect);
@@ -124,6 +130,7 @@ async function cropToRect(blob, rect, innerWidth, innerHeight) {
   }
 }
 
+// 翻頁截圖的主要函式，由 background.js 呼叫。
 export async function capturePages(tab) {
   beginTask("pages");
 
@@ -143,8 +150,10 @@ export async function capturePages(tab) {
     }
 
     const pages = [];
+    // Set 是「不會重複的清單」。記住看過的圖片，再次遇到時就知道已經繞回開頭。
     const seen = new Set();
     let totalHeight = 0;
+    // 結束的原因，編輯頁會依此顯示不同的說明（文字在 editor/main.js 的 PAGE_END_MESSAGES）。
     let endReason = "max";
     let lastCaptureAt = 0;
 
@@ -159,6 +168,7 @@ export async function capturePages(tab) {
         String(index + 1)
       );
 
+      // 距離上次截圖不夠久時，補等剩下的時間；已經夠久就等 0 毫秒。
       await wait(Math.max(0, lastCaptureAt + MIN_CAPTURE_INTERVAL_MS - Date.now()));
 
       await ensureTargetTabActive(tab.id, tab.windowId);

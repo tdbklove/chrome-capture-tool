@@ -8,6 +8,10 @@
 :root {
   color-scheme: light;
 
+  /* 以 -- 開頭的是變數，其他 CSS 檔用 var(--primary) 取用。
+       想換淺色的顏色改這裡；深色寫在下面兩個地方，內容相同，要一起改。
+       primary 主要顏色、text 文字、border 框線、surface 背景、
+       danger 危險操作、error 錯誤訊息、warning 提醒 */
   --primary: #1a73e8;
   --primary-hover: #1765cc;
   --primary-soft: #e8f0fe;

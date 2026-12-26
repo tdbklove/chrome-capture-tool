@@ -1,4 +1,14 @@
 // 預覽區的滑鼠操作：手動框選、拖曳偵測框、拖曳與切換移除區域。
+//
+// 滑鼠操作分成三個階段，對應下面三個主要函式：
+//   onPointerDown  按下：判斷按到什麼東西，記住要做哪一種操作
+//   onPointerMove  移動：依照剛才記住的操作更新範圍
+//   onPointerUp    放開：完成操作（幾乎沒有移動就當作「點一下」）
+//
+// 目前在做哪一種操作，記錄在 state 裡：
+//   state.editDrag    拉動偵測框或手動選取框的邊線（單張模式）
+//   state.dragCut     拖曳移除區域、左右空白或上下裁切（長條模式）
+//   state.isDragging  手動框選
 
 import { getCanvasPoint, requestDraw } from "./canvas.js";
 import { dom, setStatus } from "./dom.js";
@@ -33,6 +43,7 @@ import {
 // 按下與放開的距離小於此值（CSS 像素）視為點擊。
 const CLICK_TOLERANCE = 5;
 
+// 由兩個角算出矩形。使用者可能往左上方拖曳，所以用 min 找左上角、用 abs（絕對值）算寬高。
 function makeSelection(start, end) {
   return {
     x: Math.round(Math.min(start.x, end.x)),
@@ -42,10 +53,12 @@ function makeSelection(start, end) {
   };
 }
 
+// 按下滑鼠。判斷有先後順序，符合其中一種就 return，不再往下檢查。
 function onPointerDown(event) {
   if (!state.loaded) return;
 
   event.preventDefault();
+  // 拖曳到預覽區外面時，也繼續收到滑鼠事件。
   dom.overlay.setPointerCapture(event.pointerId);
 
   state.pointerDownClient = { x: event.clientX, y: event.clientY };
@@ -133,6 +146,7 @@ function onPointerDown(event) {
   requestDraw();
 }
 
+// 沒有按下、只是移動滑鼠時，依位置改變游標形狀，提示這裡可以做什麼。
 function updateHoverCursor(point) {
   let cursor = "crosshair";
 
@@ -161,6 +175,7 @@ function updateHoverCursor(point) {
   dom.overlay.style.cursor = cursor;
 }
 
+// 移動滑鼠。
 function onPointerMove(event) {
   const point = getCanvasPoint(event);
 
@@ -206,6 +221,7 @@ function onPointerMove(event) {
   setStatus(`手動選取：${state.selection.width} × ${state.selection.height}px`);
 }
 
+// 完成長條模式的拖曳。moved 為 false 表示只是點一下，這時改為切換「移除／保留」。
 function finishCutDrag(moved, point) {
   const drag = state.dragCut;
   state.dragCut = null;
@@ -316,7 +332,9 @@ function finishCutDrag(moved, point) {
     : "已調整移除範圍。");
 }
 
+// 放開滑鼠。
 function onPointerUp(event) {
+  // Math.hypot 計算兩點之間的直線距離（畢氏定理）。
   const moved = state.pointerDownClient
     ? Math.hypot(
         event.clientX - state.pointerDownClient.x,
@@ -383,6 +401,7 @@ function onPointerUp(event) {
   setStatus(`已手動選取 ${state.selection.width} × ${state.selection.height}px。`);
 }
 
+// 操作被系統中斷時（例如跳出系統視窗），放棄這次操作。
 function onPointerCancel() {
   state.editDrag = null;
   state.dragCut = null;
@@ -394,6 +413,7 @@ function onPointerCancel() {
   updateStitchViewIfNeeded();
 }
 
+// 長條模式需要重新計算，單張模式只要重畫。
 function updateStitchViewIfNeeded() {
   if (state.mode === "stitch" && state.stitchLayout) {
     updateStitchView();
@@ -402,6 +422,7 @@ function updateStitchViewIfNeeded() {
   }
 }
 
+// 開始監聽滑鼠，由 editor/main.js 在啟動時呼叫一次。
 export function initInteraction() {
   dom.overlay.addEventListener("pointerdown", onPointerDown);
   dom.overlay.addEventListener("pointermove", onPointerMove);

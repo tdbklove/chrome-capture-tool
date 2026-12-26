@@ -103,41 +103,61 @@ Chrome 不允許擴充功能擷取以下頁面：`chrome://` 開頭的內建頁�
 
 截圖只會暫存在你的電腦中（瀏覽器的 IndexedDB），不會上傳到任何地方。
 
-## 專案結構
+## 檔案說明
 
-```
-manifest.json         擴充功能設定
-background.js         背景程式進入點：接收選單、編輯頁的訊息與快捷鍵
-background/           背景程式的各個功能
-  task.js             目前進行中的截圖工作與停止要求
-  common.js           共用工具（截圖、執行網頁腳本、進度與錯誤提示）
-  single.js           單張截圖
-  stitch.js           長條截圖
-  pages.js            翻頁截圖
-  cleanup.js          暫存自動清除
-popup.html/js/css     工具列選單
-editor.html/css       編輯頁
-editor/               編輯頁的程式
-  main.js             進入點：載入截圖、串接各模組
-  canvas.js           預覽區（截圖層與標示層）
-  interaction.js      滑鼠操作
-  single-mode.js      單張截圖：偵測框與結果清單
-  stitch-mode.js      長條截圖：拼接、移除區域、分段
-  output.js           裁切、縮圖、下載與複製
-  history.js          復原／重做
-options.html/js/css   設定頁
-lib/                  共用程式
-  page-scripts.js     注入網頁執行的函式（偵測、捲動、隱藏固定元素）
-  stitch-plan.js      拼接與分段的計算
-  db.js               暫存截圖（IndexedDB）
-  downloads.js        下載與檔名
-  settings.js         設定（下載、格式、偵測、外觀）
-  theme.js            色彩主題切換
-theme.css             色彩主題（淺色、深色）
-theme-init.js         在頁面顯示前套用上次的主題
-TESTING.md            實測清單
-icons/                圖示
-```
+| 檔案 | 負責什麼 |
+| --- | --- |
+| `manifest.json` | 擴充功能的設定：名稱、版本、權限、快捷鍵、要載入哪些檔案（這種格式不能寫註解） |
+| `background.js` | 背景程式的起點：接收選單、編輯頁的訊息與快捷鍵，決定要做哪一種截圖 |
+| `background/single.js` | 單張截圖：偵測圖片位置並拍下目前畫面 |
+| `background/stitch.js` | 長條截圖：自動捲動、一段一段拍，頁面很長時分批 |
+| `background/pages.js` | 翻頁截圖：自動按「→」鍵，每頁拍一張 |
+| `background/common.js` | 三種截圖共用的工具：拍照、在網頁中執行程式、顯示進度與錯誤、開啟編輯頁 |
+| `background/task.js` | 記錄目前正在做哪一種截圖，以及是否要求停止 |
+| `background/cleanup.js` | 編輯頁關閉或瀏覽器重新啟動時，自動清除暫存的截圖 |
+| `popup.html`、`popup.css`、`popup.js` | 按工具列圖示時跳出的選單：截圖按鈕、進度、使用說明 |
+| `editor.html`、`editor.css` | 編輯頁的結構和樣式 |
+| `editor/main.js` | 編輯頁的起點：載入截圖、設定共用按鈕與鍵盤操作 |
+| `editor/state.js` | 編輯頁的共用資料：目前的截圖、選取範圍、移除區域等 |
+| `editor/dom.js` | 找出編輯頁上的按鈕與文字，並顯示狀態與通知 |
+| `editor/canvas.js` | 預覽區：顯示截圖、縮放、換算滑鼠位置 |
+| `editor/interaction.js` | 預覽區的滑鼠操作：框選、拖曳邊線、點擊切換 |
+| `editor/single-mode.js` | 單張與翻頁截圖：綠色偵測框、右側的圖片清單 |
+| `editor/stitch-mode.js` | 長條截圖：拼成長圖、移除區域、分段、合併下載 |
+| `editor/output.js` | 裁切圖片、產生預覽縮圖、下載與複製 |
+| `editor/history.js` | 復原與重做 |
+| `options.html`、`options.css`、`options.js` | 設定頁：下載位置、圖片格式、偵測尺寸、外觀、快捷鍵 |
+| `lib/page-scripts.js` | 送進網頁執行的程式：找圖片、捲動、隱藏固定元素、按「→」鍵 |
+| `lib/stitch-plan.js` | 純計算：長圖怎麼拼、間隔在哪裡、怎麼分段 |
+| `lib/db.js` | 把截圖暫存在瀏覽器的資料庫（IndexedDB） |
+| `lib/downloads.js` | 產生檔名，並把圖片存到「下載」或自訂資料夾 |
+| `lib/settings.js` | 設定的預設值、讀取與儲存 |
+| `lib/constants.js` | 各檔案共用的固定名稱，例如訊息的種類 |
+| `lib/theme.js`、`theme-init.js`、`theme.css` | 淺色與深色外觀：切換、開啟頁面時先套用、顏色定義 |
+| `icons/` | 擴充功能圖示 |
+| `TESTING.md` | 修改後用來確認功能正常的實測清單 |
+
+### 程式怎麼串在一起
+
+1. 在選單按下截圖按鈕時，`popup.js` 傳訊息給 `background.js`；按快捷鍵時則由 `background.js` 直接接收。
+2. `background.js` 依種類交給 `background/` 裡的 `single.js`、`stitch.js` 或 `pages.js`。
+3. 它們把 `lib/page-scripts.js` 的程式送進網頁，找出圖片位置或捲動頁面，再拍下畫面。
+4. 拍好的截圖由 `lib/db.js` 暫存在瀏覽器中，接著開啟編輯頁，網址上只帶截圖的編號。
+5. `editor/main.js` 依編號取出截圖，交給 `single-mode.js` 或 `stitch-mode.js` 顯示。
+6. 按下載時，`editor/output.js` 裁出圖片，再由 `lib/downloads.js` 存檔。
+
+### 想修改時看哪裡
+
+| 想改什麼 | 看哪個檔案 |
+| --- | --- |
+| 選單、設定頁或編輯頁上的文字 | 對應的 `.html`；會隨操作改變的文字在對應的 `.js` |
+| 顏色 | `theme.css` |
+| 預設的下載資料夾、圖片格式 | `lib/settings.js` 的 `DEFAULT_DOWNLOAD_SETTINGS` |
+| 檔名格式 | `lib/downloads.js` 的 `buildFilename` |
+| 哪些東西會被當成圖片或廣告 | `lib/page-scripts.js` 的 `scanPageInPage` |
+| 長截圖每次捲動多少、每批拍幾段 | `background/stitch.js` 最上方的數值 |
+
+**第一次看程式**：建議從 `background.js` 開始，檔案最上方有常見語法的說明；接著看 `background/single.js`（最簡單的截圖流程），再看 `editor/main.js`。
 
 本專案不需要安裝 Node.js 或任何建置工具，修改程式後在 `chrome://extensions` 按「重新載入」即可。
 

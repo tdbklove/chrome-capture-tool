@@ -1,8 +1,14 @@
+// 工具列選單（popup.html）的程式：按鈕被按下時，傳訊息請背景程式截圖，並顯示進度。
+//
+// 選單本身不負責截圖，因為選單一關閉，它的程式就會停止；
+// 交給背景程式（background.js）執行，關掉選單也能繼續。
+
 import { MESSAGES, STORAGE_KEYS } from "./lib/constants.js";
 import { initTheme } from "./lib/theme.js";
 
 initTheme();
 
+// 找到 popup.html 中的元素。"#captureButton" 表示 id 為 captureButton 的那一個。
 const captureButton = document.querySelector("#captureButton");
 const stitchButton = document.querySelector("#stitchButton");
 const pagesButton = document.querySelector("#pagesButton");
@@ -14,6 +20,7 @@ const shortcutTip = document.querySelector("#shortcutTip");
 // 長截圖或翻頁截圖進行中時，進度文字即時顯示在彈出視窗中，並顯示「停止截圖」按鈕。
 let isStitchRunning = false;
 
+// 切換「截圖進行中」的畫面：進行中時停用截圖按鈕，並顯示停止按鈕。
 function setRunning(running) {
   isStitchRunning = running;
   stopButton.hidden = !running;
@@ -30,7 +37,9 @@ function setStatus(text, error = false) {
   status.classList.toggle("error", error);
 }
 
+// 取得使用者目前正在看的分頁。
 async function getActiveTab() {
+  // 查詢結果是陣列，[tab] 表示取出第一項。
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   if (!tab?.id || tab.windowId == null) {
@@ -67,6 +76,7 @@ captureButton.addEventListener("click", async () => {
   }
 });
 
+// 長條截圖。
 stitchButton.addEventListener("click", async () => {
   setRunning(true);
   setStatus("等待頁面載入完成後自動開始截圖……");
@@ -142,11 +152,13 @@ stopButton.addEventListener("click", async () => {
   }
 });
 
+// 開啟設定頁，並關閉選單。
 settingsButton.addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
   window.close();
 });
 
+// 背景程式會把進度文字寫進 storage；這裡監聽它的變化，即時顯示在選單上。
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes[STORAGE_KEYS.progress]) return;
 
@@ -176,6 +188,7 @@ chrome.runtime.sendMessage({ type: MESSAGES.getStatus }).then((response) => {
   }
 }).catch(() => {});
 
+// 產生一個 <kbd> 元素，用來顯示像按鍵一樣的文字。
 function kbd(text) {
   const element = document.createElement("kbd");
   element.textContent = text;

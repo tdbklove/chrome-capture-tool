@@ -1,4 +1,12 @@
 // 長條截圖：自動捲動、分段截圖並存入暫存，由編輯頁拼接；頁面很長時分批擷取。
+//
+// 流程：捲動一段 → 等圖片載入 → 截圖存進暫存 → 再捲動……直到頁面底部、達到本批上限或使用者要求停止。
+// 這裡只負責「拍」，把一段一段拼成長圖是編輯頁的工作（editor/stitch-mode.js）。
+//
+// 名詞：
+//   段（frame）      捲動一次拍到的一張截圖
+//   批（batch）      一次連續拍攝的許多段；頁面太長時分成好幾批
+//   工作階段（session） 記錄目前拍到第幾批、編輯頁是哪個分頁等資訊
 
 import { STORAGE_KEYS } from "../lib/constants.js";
 import { deleteFrames, saveFrame } from "../lib/db.js";
@@ -24,6 +32,7 @@ import {
 } from "./common.js";
 import { beginTask, endTask, getBusyTask, isStopRequested } from "./task.js";
 
+// 每次捲動可見高度的 80%，留 20% 重疊，避免漏拍；捲動後等 0.3 秒讓畫面穩定。
 const SCROLL_RATIO = 0.8;
 const WAIT_AFTER_SCROLL_MS = 300;
 
@@ -34,9 +43,11 @@ const FRAME_READY_TIMEOUT_MS = 8000;
 
 // 單批的最大輸出高度（裝置像素）。超過此高度，編輯器的 Canvas 可能無法建立。
 const MAX_DEVICE_HEIGHT = 24000;
+// 每批最少與最多拍幾段。
 const MIN_BATCH_FRAMES = 4;
 const MAX_BATCH_FRAMES = 20;
 
+// 問網頁「圖片都載入了嗎？」。問不到時，回傳代表「還沒準備好」的預設值。
 async function checkPageReady(tabId, scope) {
   return (await runInPage(tabId, checkPageReadyInPage, [scope])) ??
     { complete: false, pending: 1, count: -1 };
@@ -45,6 +56,7 @@ async function checkPageReady(tabId, scope) {
 // 等待頁面穩定：連續數次檢查都沒有待載入的圖片，且圖片數量不再變動。
 // 回傳 true 表示已穩定；逾時回傳 false（仍會繼續截圖，但會記錄警告）。
 async function waitForReady(tabId, scope, timeoutMs, requiredStable) {
+  // Date.now() 是目前時間（毫秒），加上等待時間就是「最晚等到什麼時候」。
   const deadline = Date.now() + timeoutMs;
   let stable = 0;
   let lastCount = -2;
@@ -62,6 +74,7 @@ async function waitForReady(tabId, scope, timeoutMs, requiredStable) {
       state.pending === 0 &&
       state.count === lastCount;
 
+    // 條件 ? 成立時的值 : 不成立時的值。只要有一次沒準備好，就從 0 重新計算。
     stable = ready ? stable + 1 : 0;
     lastCount = state.count;
 
@@ -75,6 +88,7 @@ async function waitForReady(tabId, scope, timeoutMs, requiredStable) {
   return false;
 }
 
+// 偵測圖片與廣告的位置，編輯頁會用來找出圖片之間的間隔。
 async function scanForStitch(tabId, minSize) {
   const scan = await runInPage(tabId, scanPageInPage, [{
     minSize,
@@ -122,6 +136,7 @@ async function captureBatch({ tabId, windowId, jobId, startY }) {
       throw new Error("無法取得網頁可視高度。");
     }
 
+    // step：每次捲動的距離。dpr：螢幕縮放倍數，例如 1.5 表示網頁的 1 像素等於截圖的 1.5 像素。
     const step = Math.max(1, Math.floor(visibleHeight * SCROLL_RATIO));
     const dpr = probe.devicePixelRatio || 1;
 
@@ -134,6 +149,7 @@ async function captureBatch({ tabId, windowId, jobId, startY }) {
     let done = false;
     let stopped = false;
 
+    // 主要迴圈：每一圈拍一段。
     for (let i = 0; i < maxFrames; i++) {
       // 使用者按下「停止截圖」：保留已擷取的段落，不再往下擷取（例如不想截到下方的評論區）。
       if (isStopRequested()) {
@@ -198,6 +214,7 @@ async function captureBatch({ tabId, windowId, jobId, startY }) {
 
       const nextTop = await runInPage(tabId, scrollByInPage, [step]);
 
+      // 捲動後位置沒有增加，表示已經到底了。
       if (nextTop == null || nextTop <= scan.scrollTop) {
         done = true;
         break;
@@ -225,6 +242,7 @@ async function captureBatch({ tabId, windowId, jobId, startY }) {
 
     throw error;
   } finally {
+    // 不論成功或失敗，都要把網頁恢復原狀（顯示被隱藏的元素、移除標記）。
     if (pageTouched) {
       try {
         await runInPage(tabId, restoreFixedElementsInPage);
@@ -238,6 +256,7 @@ async function captureBatch({ tabId, windowId, jobId, startY }) {
   }
 }
 
+// 讀取目前的工作階段；沒有時回傳 null。
 export async function getSession() {
   const result = await chrome.storage.local.get(STORAGE_KEYS.session);
   return result[STORAGE_KEYS.session] || null;
@@ -249,6 +268,7 @@ async function openOrUpdateEditor(session, sourceTab) {
 
   if (session.editorTabId != null) {
     try {
+      // 已經有編輯頁時，直接在同一個分頁載入新的一批，不另開新頁。
       await chrome.tabs.update(session.editorTabId, { url, active: true });
       return session.editorTabId;
     } catch (error) {
@@ -351,6 +371,7 @@ export async function continueStitch(jobId, nextStartY) {
       console.error("清除上一批暫存失敗：", error);
     }
 
+    // 沿用原本的內容（...session），只覆蓋有改變的欄位。
     const updated = {
       ...session,
       jobId: nextJobId,

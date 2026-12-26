@@ -1,4 +1,7 @@
 // 輸出：裁切、預覽縮圖與下載。
+//
+// 單張與長條模式都使用這裡的函式。下載的流程：
+//   downloadItems() → cropToBlob() 從截圖裁出範圍 → saveBlob() 存檔（在 lib/downloads.js）
 
 import { buildFilename, prepareDownloadTarget, saveBlob } from "../lib/downloads.js";
 import { maxOutputHeight, outputFormat } from "../lib/settings.js";
@@ -8,6 +11,7 @@ import { state } from "./state.js";
 // 預覽縮圖的最大寬度（像素）。只用於顯示，不影響下載的原圖品質。
 const THUMBNAIL_WIDTH = 480;
 
+// 把畫布轉成圖片檔（Blob）。quality 是 0～1 的品質，PNG 不需要。
 export function canvasToBlob(canvas, type = "image/png", quality) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -25,6 +29,7 @@ export function canvasToBlob(canvas, type = "image/png", quality) {
 function composeCanvas(rects, scale = 1) {
   const width = Math.max(1, Math.round(rects[0].width * scale));
   const heights = rects.map((rect) => Math.max(1, Math.round(rect.height * scale)));
+  // reduce 把陣列中的數字逐一累加，得到總和。
   const totalHeight = heights.reduce((sum, height) => sum + height, 0);
 
   const output = document.createElement("canvas");
@@ -40,6 +45,7 @@ function composeCanvas(rects, scale = 1) {
   let destinationY = 0;
 
   rects.forEach((rect, index) => {
+    // 前四個數字是「從原圖的哪裡拿」，後四個是「畫到新圖的哪裡」。
     ctx.drawImage(
       state.source,
       rect.x,
@@ -72,6 +78,7 @@ export function makeThumbnail(rect) {
   return canvasToBlob(composeCanvas([rect], scale), "image/jpeg", 0.85);
 }
 
+// 產生檔名。label 是檔名最後的部分，例如 img01。
 export function filenameFor(label, settings) {
   return buildFilename({
     site: state.meta.site,
@@ -240,6 +247,7 @@ export function describeDownload(result, noun) {
   return text;
 }
 
+// 釋放預覽圖的臨時網址，避免一直占用記憶體。
 export function revokePreviewUrls() {
   state.previewUrls.forEach((url) => URL.revokeObjectURL(url));
   state.previewUrls = [];

@@ -1,4 +1,14 @@
 // 編輯頁進入點：依網址參數載入單張截圖（?capture=）或長條截圖（?job=），並串接各模組。
+//
+// 這是編輯頁最先執行的程式，建議從最下面開始看：
+//   1. initXxx()       各模組設定好自己的按鈕與事件
+//   2. load()          依網址決定載入哪一種截圖
+//   3. loadSingle()／loadPages()／loadStitch()  從暫存取出截圖並顯示
+//
+// 其他模組各管一件事：
+//   canvas.js 預覽與縮放、interaction.js 滑鼠操作、single-mode.js 單張與翻頁截圖、
+//   stitch-mode.js 長條截圖、output.js 裁切與下載、history.js 復原與重做、
+//   state.js 共用資料、dom.js 畫面元素
 
 import { STORAGE_KEYS } from "../lib/constants.js";
 import { getCapture } from "../lib/db.js";
@@ -54,14 +64,17 @@ import {
   updateStitchView
 } from "./stitch-mode.js";
 
+// 手動選取框的顏色。
 const SELECTION_COLOR = "#00a8ff";
 
+// 更新所有按鈕的文字與可否按下。
 function refreshControls() {
   refreshSingleControls();
   refreshStitchControls();
   updateZoomControls();
 }
 
+// 依目前的模式（單張、翻頁、長條）切換畫面上的文字與按鈕。
 function applyMode() {
   const stitch = state.mode === "stitch";
 
@@ -144,6 +157,7 @@ function drawOverlay(ctx) {
   }
 }
 
+// 把圖片畫到一張新的畫布上。
 function canvasFromBitmap(bitmap) {
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;
@@ -156,6 +170,7 @@ function canvasFromBitmap(bitmap) {
 const PAGE_GAP = 40;
 const PAGE_BACKGROUND = "#e8eaed";
 
+// 翻頁截圖結束的原因（由 background/pages.js 提供）與對應的說明文字。
 const PAGE_END_MESSAGES = {
   "no-change": "按「→」鍵後圖片不再變化，判斷為最後一頁。",
   loop: "已回到看過的圖片，停止擷取。",
@@ -235,6 +250,7 @@ async function loadPages(capture) {
   setStatus(text);
 }
 
+// 載入單張截圖。翻頁截圖存在同一個資料表，發現是翻頁時就轉交給 loadPages()。
 async function loadSingle(captureId) {
   const capture = await getCapture(captureId);
 
@@ -272,11 +288,13 @@ async function loadSingle(captureId) {
   );
 }
 
+// 載入長條截圖：把一段一段的截圖拼起來，再找出預設要移除的區域。
 async function loadStitch(jobId) {
   setStatus("正在拼接長圖……");
 
   const stored = await chrome.storage.local.get(STORAGE_KEYS.session);
   const session = stored[STORAGE_KEYS.session] || null;
+  // 這一頁是不是目前的長截圖。如果已經開始另一個新的，舊的這一頁就不能再「繼續截圖」。
   const isCurrent = session?.jobId === jobId;
 
   state.session = session;
@@ -330,6 +348,7 @@ async function loadStitch(jobId) {
   setStatus(buildStitchStatus());
 }
 
+// 讀取網址問號後面的參數，決定載入哪一種截圖。
 async function load() {
   const params = new URLSearchParams(location.search);
 
@@ -356,6 +375,7 @@ async function load() {
 
 // ---- 共用按鈕 ----
 
+// 清除手動選取。
 dom.resetButton.addEventListener("click", () => {
   state.selection = null;
   state.startPoint = null;
@@ -365,6 +385,7 @@ dom.resetButton.addEventListener("click", () => {
   setStatus("已清除手動選取範圍。");
 });
 
+// 還原所有偵測框或移除區域。
 dom.resetAllButton.addEventListener("click", () => {
   state.selection = null;
   state.startPoint = null;
@@ -381,6 +402,7 @@ dom.resetAllButton.addEventListener("click", () => {
   setStatus("已還原所有偵測框為偵測到的原始位置，並清除手動選取。");
 });
 
+// 下載手動選取的範圍。
 dom.saveButton.addEventListener("click", async () => {
   if (!state.loaded || !state.selection || state.selection.width < 2) {
     notify("請先在截圖上拖曳，選取要下載的範圍。", "error");
@@ -400,6 +422,7 @@ dom.saveButton.addEventListener("click", async () => {
   }
 });
 
+// 複製手動選取的範圍到剪貼簿。
 dom.copySelectionButton.addEventListener("click", async () => {
   if (!state.loaded || !state.selection || state.selection.width < 2) {
     notify("請先在截圖上拖曳，選取要複製的範圍。", "error");
@@ -441,6 +464,7 @@ function afterRestore() {
   refreshControls();
 }
 
+// 復原與重做的按鈕、快捷鍵都呼叫這兩個函式。
 function undoStep() {
   setStatus(undo() ? "已復原上一步。" : "沒有可以復原的操作。");
 }
@@ -454,11 +478,13 @@ dom.redoButton.addEventListener("click", redoStep);
 
 // 每次操作（滑鼠放開、勾選、按下按鈕）結束後記錄一次狀態；與上一筆相同時不會重複記錄。
 for (const type of ["pointerup", "change", "click"]) {
+  // setTimeout(..., 0) 表示「等目前的事情都處理完再執行」，這樣才會記錄到操作後的狀態。
   document.addEventListener(type, () => setTimeout(recordHistory, 0));
 }
 
 // ---- 鍵盤操作 ----
 
+// 按下鍵盤時執行。event.preventDefault() 會阻止瀏覽器原本的動作。
 document.addEventListener("keydown", (event) => {
   if (!state.loaded || dom.mergeDialog.open) return;
 
@@ -500,6 +526,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// 按 Esc 時，取消目前正在做的事，並說明取消了什麼。
 function cancelCurrent() {
   const messages = [];
 
@@ -527,6 +554,7 @@ function cancelCurrent() {
   setTimeout(recordHistory, 0);
 }
 
+// storage 的內容改變時執行（設定頁修改設定，或背景程式更新進度）。
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
 
@@ -547,8 +575,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// 離開頁面時釋放預覽圖。
 window.addEventListener("pagehide", revokePreviewUrls);
 
+// ---- 啟動 ----
+// 以上都只是準備好函式與事件，從這裡才開始執行。
 initTheme();
 setOverlayDrawer(drawOverlay);
 initSingleMode(refreshControls);
@@ -557,6 +588,8 @@ initInteraction();
 initZoom();
 initHistory(afterRestore);
 
+// 先讀取設定（讀不到就用預設值），再載入截圖。
+// .then 表示「完成後接著做」，與 await 的意思相同，只是寫法不同。
 getDownloadSettings()
   .catch(() => ({ ...DEFAULT_DOWNLOAD_SETTINGS }))
   .then((settings) => {

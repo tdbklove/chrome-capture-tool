@@ -1,4 +1,21 @@
 // 長條截圖：拼接、移除區域（上下間隔、左右空白、自訂範圍）、分段與下載。
+//
+// 這是最長的檔案，但可以分段看，每一段都有「// ---- 標題 ----」：
+//   拼接          把一段一段的截圖接成一張長圖
+//   上下裁切      長圖最上方與最下方的邊線
+//   分組計算      依移除區域算出要輸出哪些段落（recomputeStitch）
+//   繪製          在預覽圖上畫出紅色區域、線條與拉條
+//   拖曳與點擊    判斷滑鼠按到什麼，並更新範圍
+//   結果清單      右側的勾選清單與每一段的卡片
+//   按鈕          下載、合併、繼續截圖、結束
+//
+// 最常見的流程：使用者改變某個範圍 → 更新 state → 呼叫 updateStitchView() 重新計算並更新畫面。
+//
+// 名詞：
+//   間隔（gap）   兩張圖片之間的空間，可能是空白或廣告
+//   移除框（cut） 會從長圖中刪掉的範圍
+//   組（group）   被移除範圍隔開的一塊一塊內容
+//   段（part）    實際輸出的圖片；組太長時會再切成好幾段
 
 import { MESSAGES } from "../lib/constants.js";
 import { getFrames } from "../lib/db.js";
@@ -33,9 +50,11 @@ const MAX_PART_PX = 10000;
 const MAX_STITCH_HEIGHT = 30000;
 const MAX_STITCH_AREA = 120_000_000;
 
+// 移除框的最小高度（截圖像素），以及距離邊線多近算是「按到邊線」（CSS 像素）。
 const MIN_CUT_PX = 4;
 const HANDLE_CSS_PX = 14;
 
+// 各種標示的顏色。rgba 最後的 0.35 是透明度，可以看到底下的圖片。
 const CUT_COLOR = "rgba(220, 38, 38, 0.35)";
 const CUSTOM_CUT_COLOR = "rgba(109, 40, 217, 0.35)";
 const GAP_COLOR = "#d97706";
@@ -45,6 +64,7 @@ const SIDE_COLOR = "#b91c1c";
 
 export const CUT_WARNING_TEXT = "此移除範圍已切入圖片";
 
+// 顯示在畫面上的名稱。
 const SIDE_LABELS = { left: "左側空白", right: "右側空白" };
 
 // ---- 拼接 ----
@@ -65,6 +85,7 @@ export async function buildStitchedCanvas(jobId, reachedBottom) {
   const fullHeight = firstBitmap.height;
   firstBitmap.close();
 
+  // 網頁的 1 像素等於截圖的幾像素。
   const pxPerCssX = first.innerWidth ? fullWidth / first.innerWidth : 1;
   const pxPerCssY = first.innerHeight ? fullHeight / first.innerHeight : 1;
   const clip = first.clip;
@@ -75,6 +96,7 @@ export async function buildStitchedCanvas(jobId, reachedBottom) {
   const cropHeight = clamp(Math.round(clip.height * pxPerCssY), 1, fullHeight - cropY);
 
   const scale = cropHeight / clip.height;
+  // 算出每一段要取用哪個部分，避免重疊的內容重複出現。
   const plan = computeStitchPlan(frames, cropHeight, scale, clip.height);
 
   const layouts = frames.map((frame) => frame.layout || { images: [], separators: [] });
@@ -199,6 +221,7 @@ export function initSides(detected) {
   };
 }
 
+// 左右空白恢復成自動偵測的結果。
 function resetSides() {
   initSides(state.sides.detected);
 }
@@ -211,6 +234,7 @@ export function outputXRange() {
   return { x: left, width: Math.max(1, right - left) };
 }
 
+// 左側或右側邊線的水平位置。
 function sideEdgeX(side) {
   return side === "left" ? state.sides.left.width : state.width - state.sides.right.width;
 }
@@ -228,6 +252,7 @@ export function initTrims(detected) {
   };
 }
 
+// 上下裁切恢復成自動偵測的結果。
 function resetTrims() {
   initTrims(state.trims.detected);
 }
@@ -240,6 +265,7 @@ export function detectedEdges() {
   }).edges;
 }
 
+// 目前真正要裁掉的高度；選擇保留時為 0。
 function activeTrims() {
   return {
     top: state.trims.top.removed ? state.trims.top.size : 0,
@@ -247,6 +273,7 @@ function activeTrims() {
   };
 }
 
+// 頂部或底部邊線的垂直位置。
 function trimEdgeY(edge) {
   return edge === "top" ? state.trims.top.size : state.height - state.trims.bottom.size;
 }
@@ -280,6 +307,7 @@ export function trimAt(point) {
   return null;
 }
 
+// 拖曳上下邊線時更新裁切高度，並確保至少留下一點內容。
 export function applyTrimDrag(point) {
   const { edge } = state.dragCut.hit;
   const other = edge === "top" ? state.trims.bottom : state.trims.top;
@@ -293,6 +321,7 @@ export function applyTrimDrag(point) {
   state.trims[edge] = { size, removed: size > 0 };
 }
 
+// 切換頂部或底部要裁掉還是保留。
 export function toggleTrim(edge) {
   const entry = state.trims[edge];
   entry.removed = !entry.removed;
@@ -301,10 +330,13 @@ export function toggleTrim(edge) {
   setStatus(`${TRIM_LABELS[edge]}已${entry.removed ? "裁掉" : "保留"}。`);
 }
 
+// 顯示在畫面上的名稱。
 const TRIM_LABELS = { top: "頂部區域", bottom: "底部區域" };
 
 // ---- 分組計算 ----
 
+// 依目前的移除範圍，重新計算間隔、組與段。
+// 計算規則在 lib/stitch-plan.js，這裡負責把結果存進 state。
 export function recomputeStitch() {
   const plan = computeStitchGroups({
     ...state.stitchLayout,
@@ -319,6 +351,7 @@ export function recomputeStitch() {
   state.stitchGroups = plan.groups;
   state.stitchCuts = plan.cuts;
   state.stitchImageBoxes = plan.imageBoxes;
+  // some：只要有任何一項符合就是 true。這裡檢查移除範圍是否碰到圖片。
   state.stitchCutWarning = state.stitchCuts.some((cut) =>
     state.stitchImageBoxes.some((box) => cut.startY < box.endY && cut.endY > box.startY)
   );
@@ -343,15 +376,18 @@ export function defaultRemovedGapIds() {
   return new Set(initial.gaps.filter((gap) => gap.removed).map((gap) => gap.id));
 }
 
+// 某一段在長圖上的矩形範圍（已扣除左右空白）。
 function partRect(part) {
   const { x, width } = outputXRange();
   return { x, y: part.startY, width, height: part.endY - part.startY };
 }
 
+// 間隔的顯示名稱，例如「間隔 2」。
 export function gapLabelById(id) {
   return `間隔 ${id}`;
 }
 
+// 組出狀態列的說明文字：先收集各項資訊，再用「，」連接，最後加上需要注意的事項。
 export function buildStitchStatus() {
   const info = state.stitchInfo;
   const adGapCount = state.stitchGaps.filter((gap) => gap.adCandidate).length;
@@ -430,6 +466,8 @@ export function buildStitchStatus() {
 
 // ---- 繪製 ----
 
+// 畫出長條模式的所有標示。後畫的會蓋在先畫的上面。
+// 先準備幾個小函式（畫拉條、畫文字），下面再依序使用。
 export function drawStitchOverlay(ctx) {
   const ratio = pxPerCss();
   const labelSize = Math.max(12, Math.round(13 * ratio));
@@ -673,6 +711,7 @@ export function sideAt(point) {
   return null;
 }
 
+// 拖曳左右邊線時更新空白寬度，並確保至少留下一點內容。
 export function applySideDrag(point) {
   const { side } = state.dragCut.hit;
   const other = side === "left" ? state.sides.right : state.sides.left;
@@ -686,6 +725,7 @@ export function applySideDrag(point) {
   state.sides[side] = { width, removed: width > 0 };
 }
 
+// 切換左側或右側空白要移除還是保留。
 export function toggleSide(side) {
   const entry = state.sides[side];
   entry.removed = !entry.removed;
@@ -726,6 +766,7 @@ export function hitTestCut(point) {
   }
 
   if (nearest) {
+    // 取出 distance，其餘的內容放進 hit（回傳時不需要距離）。
     const { distance, ...hit } = nearest;
     return hit;
   }
@@ -748,6 +789,7 @@ export function applyCutDrag(point) {
   let startY = origin.startY;
   let endY = origin.endY;
 
+  // 拖曳上緣只改起點，拖曳下緣只改終點，拖曳內部則整個一起移動。
   if (hit.mode === "top") {
     startY = clamp(origin.startY + dy, 0, endY - MIN_CUT_PX);
   } else if (hit.mode === "bottom") {
@@ -767,6 +809,7 @@ export function applyCutDrag(point) {
   }
 }
 
+// 切換某個間隔要移除還是保留。
 export function toggleGap(gapId) {
   if (state.removedGapIds.has(gapId)) {
     state.removedGapIds.delete(gapId);
@@ -782,8 +825,10 @@ export function toggleGap(gapId) {
   );
 }
 
+// 給 editor/interaction.js 使用。
 export const MIN_CUT_SIZE = MIN_CUT_PX;
 
+// 依是否正在新增移除框，改變按鈕的文字與外觀。
 export function updateAddCutButton() {
   dom.addCutButton.textContent = state.addCutMode ? "完成新增" : "手動新增移除區域";
   dom.addCutButton.setAttribute("aria-pressed", String(state.addCutMode));
@@ -798,6 +843,7 @@ export function updateStitchView() {
 
 // ---- 結果清單 ----
 
+// 在移除區域清單中加入一個有標題的區塊。
 function addPanel(title, rows) {
   const panel = document.createElement("div");
   panel.className = "gapPanel";
@@ -809,6 +855,7 @@ function addPanel(title, rows) {
   dom.cutListContainer.appendChild(panel);
 }
 
+// 產生一列勾選框。onChange 是勾選改變時要執行的函式，extra 是放在最右邊的額外元素（可省略）。
 function checkboxRow(checked, text, title, onChange, extra) {
   const row = document.createElement("label");
   row.className = "selectRow";
@@ -829,6 +876,7 @@ function checkboxRow(checked, text, title, onChange, extra) {
   return row;
 }
 
+// 重新產生「移除區域」的勾選清單。
 function renderCutList() {
   dom.cutListContainer.replaceChildren();
 
@@ -894,11 +942,14 @@ function renderCutList() {
   }
 }
 
+// 檔名中的段落名稱，例如第 1 批第 2 段是 long_b1_p02。
 function partLabel(number) {
   return `long_b${state.stitchInfo.batchIndex}_p${String(number).padStart(2, "0")}`;
 }
 
+// 重新產生右側的段落卡片（預覽、尺寸、勾選框、下載與複製按鈕）。
 export async function renderStitchGroups() {
+  // 這次產生的版本編號。等待預覽圖時若又重新產生清單，編號會不同，舊的這次就停止。
   const generation = ++state.renderGeneration;
 
   revokePreviewUrls();
@@ -995,10 +1046,12 @@ export async function renderStitchGroups() {
 
 // ---- 段落是否加入合併 ----
 
+// 段落的垂直中心位置。
 function partCenter(part) {
   return (part.startY + part.endY) / 2;
 }
 
+// 這一段是否有勾選。記錄方式的原因請見 editor/state.js 的 excludedPartRanges。
 function isPartIncluded(part) {
   const center = partCenter(part);
 
@@ -1007,6 +1060,7 @@ function isPartIncluded(part) {
   );
 }
 
+// 勾選或取消勾選某一段：先移除舊的紀錄，取消勾選時再加上新的。
 function setPartIncluded(part, included) {
   const center = partCenter(part);
 
@@ -1027,6 +1081,7 @@ function syncPartCheckboxes() {
   });
 }
 
+// 產生段落的勾選框，清單與卡片都使用它。
 function createPartCheckbox(part, index) {
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
@@ -1067,6 +1122,7 @@ function renderPartList() {
   dom.partListContainer.appendChild(panel);
 }
 
+// 全選或取消全選段落。
 function setAllPartsIncluded(included) {
   state.excludedPartRanges = included
     ? []
@@ -1175,6 +1231,7 @@ function updateMergeWarning(plan) {
   }
 }
 
+// 更新按鈕上的文字與數量，並停用目前不能按的按鈕。
 export function refreshStitchControls() {
   const busy = state.busy || !state.loaded;
   const plan = planMerge();
@@ -1212,6 +1269,7 @@ export function refreshStitchControls() {
 
 // ---- 按鈕 ----
 
+// 刪除一個手動新增的移除框。刪除後，排在它後面的框編號都會減 1，點選中的編號也要跟著調整。
 function removeCustomCut(index) {
   state.customCuts.splice(index, 1);
 
@@ -1238,6 +1296,7 @@ export function deleteActiveCut() {
   return true;
 }
 
+// 全部恢復成自動偵測的結果。
 export function resetCuts() {
   state.activeCutIndex = null;
   state.cutOverrides = new Map();
@@ -1253,6 +1312,7 @@ export function resetCuts() {
   updateStitchView();
 }
 
+// 設定長條模式的所有按鈕，由 editor/main.js 在啟動時呼叫一次。
 export function initStitchMode(refreshControls) {
   dom.selectAllPartsButton.addEventListener("click", () => {
     setAllPartsIncluded(true);
@@ -1264,6 +1324,7 @@ export function initStitchMode(refreshControls) {
     setStatus("已取消勾選所有段落。");
   });
 
+  // 手動新增移除區域：再按一次就取消。
   dom.addCutButton.addEventListener("click", () => {
     state.addCutMode = !state.addCutMode;
     updateAddCutButton();
@@ -1273,6 +1334,7 @@ export function initStitchMode(refreshControls) {
       : "已取消新增移除框。");
   });
 
+  // 全部移除。
   dom.selectAllCutsButton.addEventListener("click", () => {
     state.removedGapIds = new Set(state.stitchGaps.map((gap) => gap.id));
     state.customCuts.forEach((cut) => {
@@ -1295,6 +1357,7 @@ export function initStitchMode(refreshControls) {
     );
   });
 
+  // 全部保留。
   dom.deselectAllCutsButton.addEventListener("click", () => {
     state.removedGapIds = new Set();
     state.customCuts.forEach((cut) => {
@@ -1315,6 +1378,7 @@ export function initStitchMode(refreshControls) {
     setStatus("已還原為自動偵測的移除範圍。");
   });
 
+  // 下載全部段落。開始前設定 busy 停用按鈕，避免重複按下；完成後再恢復。
   dom.downloadAllGroupsButton.addEventListener("click", async () => {
     if (state.stitchParts.length === 0) return;
 
@@ -1371,6 +1435,7 @@ export function initStitchMode(refreshControls) {
     }
   });
 
+  // 把勾選的段落合併成一張長圖。
   dom.mergeDownloadButton.addEventListener("click", async () => {
     const plan = planMerge();
     const { selected } = plan;

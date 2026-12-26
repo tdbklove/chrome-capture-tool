@@ -1,16 +1,24 @@
 <!DOCTYPE html>
+<!--
+  編輯頁：截圖完成後開啟的頁面。左側是預覽，右側是偵測結果與下載按鈕。
+  外觀寫在 editor.css，程式從 editor/main.js 開始執行。
+  元素的 id 是給 editor/dom.js 尋找用的，新增或改名時兩邊要一起改。
+  加上 hidden 的區塊一開始是隱藏的，由程式依單張或長條模式決定要不要顯示。
+-->
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>圖片裁切工具</title>
   <link rel="icon" href="icons/icon-32.png">
+  <!-- 先套用深色或淺色，再載入樣式，避免畫面閃一下 -->
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="editor.css">
   <script src="editor/main.js" type="module"></script>
 </head>
 <body>
+  <!-- 頂部工具列 -->
   <header class="toolbar">
     <div class="brand">
       <img src="icons/icon-32.png" alt="" width="28" height="28">
@@ -21,6 +29,7 @@
       title="設定下載位置、檔案分類與快捷鍵">下載設定</button>
   </header>
 
+  <!-- 狀態列：顯示目前進度與操作結果 -->
   <p id="status" class="statusBar" role="status" aria-live="polite">
     正在載入圖片……
   </p>
@@ -28,6 +37,7 @@
   <main>
     <!-- 左側：截圖預覽與手動選取 -->
     <section class="canvasSection">
+      <!-- 預覽區上方的按鈕：手動選取、復原與重做、複製與下載 -->
       <div class="canvasToolbar">
         <div class="controlGroup inline">
           <span class="groupTitle">手動選取範圍</span>
@@ -153,6 +163,7 @@
         </p>
       </div>
 
+      <!-- 結果卡片，由程式產生後放進這裡 -->
       <div id="results" class="results">
         <p class="placeholder">正在分析圖片……</p>
       </div>

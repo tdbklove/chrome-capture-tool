@@ -1,4 +1,10 @@
 // 單張截圖：偵測框的繪製與調整、結果清單、批次下載。
+//
+// 翻頁截圖也使用這個檔案：每一頁就是一個偵測框。
+// 三個部分：繪製（畫綠色框與拉條）、拖曳調整框、右側的結果清單。
+//
+// 繪圖時常看到「數字 × pxPerCss()」：截圖顯示時通常會縮小，
+// 線條與文字要先放大，縮小後看起來才會是固定的粗細。
 
 import { clamp } from "../lib/stitch-plan.js";
 import { pxPerCss, requestDraw } from "./canvas.js";
@@ -14,6 +20,7 @@ import {
 } from "./output.js";
 import { state } from "./state.js";
 
+// 勾選與未勾選時的框線顏色。
 export const DETECTED_COLOR = "#00a86b";
 const UNSELECTED_COLOR = "#9ca3af";
 
@@ -24,6 +31,7 @@ const EDIT_MIN_PX = 4;
 // 只保留四邊的控制點：拖曳邊即可增減範圍。
 const HANDLE_NAMES = ["n", "e", "s", "w"];
 
+// 拖曳各邊時的游標形狀。n、s、e、w 是北、南、東、西，也就是上、下、右、左。
 export const HANDLE_CURSORS = {
   n: "ns-resize",
   s: "ns-resize",
@@ -31,6 +39,7 @@ export const HANDLE_CURSORS = {
   w: "ew-resize"
 };
 
+// 各種類的中文名稱。
 const KIND_LABELS = {
   image: "圖片",
   video: "影片",
@@ -39,6 +48,7 @@ const KIND_LABELS = {
   background: "背景圖"
 };
 
+// 顯示在畫面上的名稱，例如「圖片 3」或「第 3 頁」。
 function itemName(item) {
   if (item.kind === "page") {
     return `第 ${item.id} 頁`;
@@ -47,6 +57,7 @@ function itemName(item) {
   return `${KIND_LABELS[item.kind] || "圖片"} ${item.id}`;
 }
 
+// 用在檔名中的名稱，例如 img03 或 page03。
 function itemLabel(item) {
   const prefix = item.kind === "page" ? "page" : "img";
   return `${prefix}${String(item.id).padStart(2, "0")}`;
@@ -54,6 +65,7 @@ function itemLabel(item) {
 
 // ---- 繪製 ----
 
+// 畫出所有偵測框與左上角的編號。
 export function drawDetectionBoxes(ctx) {
   const lineWidth = Math.max(2, Math.round(1.5 * pxPerCss()));
   const fontSize = Math.max(12, Math.round(13 * pxPerCss()));
@@ -114,6 +126,7 @@ export function drawEditHandles(ctx, rect, color) {
   ctx.restore();
 }
 
+// 目前點選的框畫得比較粗，並加上可以拖曳的拉條。
 export function drawActiveItem(ctx) {
   const active = state.detectedImages.find((item) => item.id === state.activeItemId);
 
@@ -163,6 +176,7 @@ function hitTestHandle(rect, point, threshold) {
   return candidates[0].name;
 }
 
+// 某個點是否在矩形裡面。
 function isInsideRect(rect, point) {
   return (
     point.x >= rect.x &&
@@ -189,6 +203,7 @@ function editableTargets() {
   return targets;
 }
 
+// 滑鼠是否在可以拖曳的邊線上。是的話回傳哪個框、哪一條邊，否則回傳 null。
 export function hitTestEditable(point) {
   const threshold = HANDLE_CSS_PX * pxPerCss();
 
@@ -220,6 +235,7 @@ export function findBoxAt(point) {
   return best ? best.item : null;
 }
 
+// 開始拖曳：記住起點與原本的範圍，之後才能算出移動了多少。
 export function beginEdit(hit, point) {
   if (hit.kind === "detected") {
     state.activeItemId = hit.item.id;
@@ -271,6 +287,7 @@ export function applyEdit(point) {
     height: Math.round(bottom - top)
   };
 
+  // Object.assign 把 rect 的內容寫進原本的物件，偵測框就直接被更新了。
   if (drag.item) {
     Object.assign(drag.item, rect);
   } else {
@@ -285,6 +302,7 @@ export function applyEdit(point) {
   requestDraw();
 }
 
+// 放開滑鼠，完成調整。
 export function finishEdit() {
   const drag = state.editDrag;
   state.editDrag = null;
@@ -308,7 +326,9 @@ export function finishEdit() {
 
 // ---- 結果清單 ----
 
+// 產生右側的結果清單：先清空，再為每張圖片建立一張卡片（標題、預覽、尺寸、勾選框、按鈕）。
 export async function renderResults() {
+  // 這次產生的版本編號。等待預覽圖時若又重新產生清單，編號會不同，舊的這次就停止。
   const generation = ++state.renderGeneration;
 
   revokePreviewUrls();
@@ -394,6 +414,7 @@ export async function renderResults() {
   }
 }
 
+// 全部勾選（true）或全部取消（false），同時更新資料與畫面上的勾選框。
 function setAllSelected(value) {
   state.detectedImages.forEach((item) => {
     item.selected = value;
@@ -409,6 +430,7 @@ function setAllSelected(value) {
   refreshSingleControls();
 }
 
+// 更新按鈕上的數量，並停用目前不能按的按鈕。
 export function refreshSingleControls() {
   const selectedCount = state.detectedImages.filter((item) => item.selected).length;
   const hasImages = state.detectedImages.length > 0;
@@ -420,6 +442,7 @@ export function refreshSingleControls() {
   dom.deselectAllButton.disabled = state.busy || !hasImages;
 }
 
+// 把所有框恢復成自動偵測時的位置（保存在 original 裡）。
 export function resetDetections() {
   state.detectedImages.forEach((item) => {
     Object.assign(item, item.original);
@@ -431,6 +454,7 @@ export function resetDetections() {
   renderResults();
 }
 
+// 設定單張模式的按鈕，由 editor/main.js 在啟動時呼叫一次。
 export function initSingleMode(refreshControls) {
   dom.selectAllButton.addEventListener("click", () => setAllSelected(true));
   dom.deselectAllButton.addEventListener("click", () => setAllSelected(false));

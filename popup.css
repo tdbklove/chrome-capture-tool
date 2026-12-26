@@ -3,6 +3,11 @@
    ========================================================== */
 
 /* 色彩變數定義在 theme.css（淺色、深色共用） */
+/* CSS 決定外觀。寫法是「選擇器 { 屬性: 值; }」：
+     button     所有按鈕          .status    class 為 status 的元素
+     #results   id 為 results 的元素    :hover     滑鼠移到上面時
+   var(--名稱) 是取用變數，rem 是相對於基本字級的單位（1rem 通常是 16px）。
+   以上說明也適用於 options.css、editor.css 與 theme.css。 */
 :root {
   --font: "Google Sans", "Roboto", "Noto Sans TC", "Microsoft JhengHei",
     system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -26,6 +31,7 @@ body {
   background: var(--surface);
 }
 
+/* 整個選單的內距 */
 .container {
   padding: 20px;
 }
@@ -147,11 +153,13 @@ button.link:hover {
   text-decoration: underline;
 }
 
+/* 用鍵盤（Tab）移到按鈕時的外框 */
 button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
+/* 不能按的按鈕 */
 button:disabled {
   color: var(--disabled-text);
   background: var(--disabled-bg);

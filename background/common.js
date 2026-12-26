@@ -3,39 +3,47 @@
 import { EDITOR_PAGE, MIN_MEDIA_SIZE, STORAGE_KEYS } from "../lib/constants.js";
 import { getDownloadSettings, MIN_IMAGE_SIZE_RANGE } from "../lib/settings.js";
 
+// 等待指定的毫秒數（1000 毫秒 = 1 秒）。用法：await wait(500);
 export function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// 產生不會重複的編號：前綴_目前時間_隨機英數字，例如 capture_1767000000000_k3x9ab。
 export function newId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// 組出編輯頁的網址，例如 { capture: "abc" } → editor.html?capture=abc。
 export function editorUrl(params) {
   return chrome.runtime.getURL(`${EDITOR_PAGE}?${new URLSearchParams(params)}`);
 }
 
 // 在目標分頁中執行 lib/page-scripts.js 的函式，回傳其結果。
 export async function runInPage(tabId, func, args = []) {
+  // func 會被送到網頁裡執行，args 是要傳給它的參數。
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func,
     args
   });
 
+  // 結果是陣列（每個框架一筆），這裡只執行在主框架，所以取第一筆。
   return results?.[0]?.result;
 }
 
 // Chrome 限制每秒最多截圖 2 次。超過時會回傳此錯誤，稍等後重試即可。
 const CAPTURE_QUOTA_ERROR = /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|exceeds|quota/i;
+// 最多重試幾次，以及每次多等多久。
 const CAPTURE_QUOTA_RETRIES = 4;
 const CAPTURE_QUOTA_WAIT_MS = 700;
 
 // 擷取目前分頁的可見畫面，回傳 PNG Blob。
 // 電腦較忙時，兩次截圖的間隔可能比預期短而超過次數限制，這時會自動等待後重試。
 export async function captureTab(windowId) {
+  // 沒有寫結束條件的迴圈：成功時由 return 離開，重試次數用完時由 throw 離開。
   for (let attempt = 0; ; attempt++) {
     try {
+      // Chrome 回傳的是一長串文字（data URL），用 fetch 轉成 Blob（瀏覽器中的「檔案」）比較省空間。
       const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
       const response = await fetch(dataUrl);
 
@@ -73,6 +81,7 @@ export async function detectionMinSize() {
     const value = Number(settings.minImageSize);
 
     return Number.isFinite(value)
+      // 限制在允許的最小值與最大值之間。
       ? Math.min(MIN_IMAGE_SIZE_RANGE.max, Math.max(MIN_IMAGE_SIZE_RANGE.min, value))
       : MIN_MEDIA_SIZE;
   } catch (error) {
@@ -82,6 +91,7 @@ export async function detectionMinSize() {
 
 // 開啟單張截圖或翻頁截圖的編輯頁，並記錄編輯頁與暫存的對應（編輯頁關閉時自動清除）。
 export async function openCaptureEditor(tab, id) {
+  // 開在原網頁的右邊（index + 1）。
   const editorTab = await chrome.tabs.create({
     url: editorUrl({ capture: id }),
     index: tab.index + 1,
@@ -129,6 +139,7 @@ export async function showBadgeError(message) {
 export function friendlyError(error, fallbackMessage) {
   const message = error?.message || "";
 
+  // 夾在兩個 / 之間的是「正規表示式」，用來比對文字；| 表示「或」，結尾的 i 表示不分大小寫。
   if (/chrome:\/\/|chrome-extension:\/\/|edge:\/\/|about:|extensions gallery|Chrome Web Store|cannot be scripted/i.test(message)) {
     return "這個頁面無法截圖：Chrome 不允許擴充功能擷取內建頁面（網址以 chrome:// 開頭）、" +
       "線上應用程式商店與其他擴充功能的頁面。請切換到一般網頁再試。";

@@ -1,5 +1,10 @@
 // 編輯頁的 DOM 元素。
+//
+// DOM 是瀏覽器對網頁內容的稱呼，每個按鈕、文字都是一個「元素」。
+// 這裡把 editor.html 中會用到的元素一次找好，其他檔案用 dom.saveButton 這樣的方式取用。
+// 在 editor.html 新增按鈕時，也要在這裡加上一行。
 
+// 幫常用的 document.querySelector 取一個短名字 $。
 const $ = (selector) => document.querySelector(selector);
 
 export const dom = {
@@ -61,6 +66,7 @@ export const dom = {
   finishButton: $("#finishButton")
 };
 
+// 更新畫面上方的狀態文字。
 export function setStatus(text) {
   dom.status.textContent = text;
 }
@@ -69,12 +75,14 @@ export function setStatus(text) {
 // 下載、複製完成或失敗時，在畫面上方中央顯示彩色通知（成功為綠色、失敗為紅色），
 // 避免使用者沒注意到而重複按下。點一下通知可以立即關閉。
 
+// 通知（toast）不寫在 editor.html 裡，而是由程式產生。
 const toast = document.createElement("div");
 toast.className = "toast";
 toast.setAttribute("role", "status");
 toast.setAttribute("aria-live", "polite");
 document.body.appendChild(toast);
 
+// 自動關閉通知的計時器。
 let toastTimer = null;
 
 function hideToast() {
@@ -100,6 +108,7 @@ export function notify(text, kind = "success") {
   toast.className = `toast ${kind}`;
 
   // 重新觸發動畫：先移除再加上 show。
+  // 讀取尺寸會強迫瀏覽器先更新畫面，下一行加上 show 時動畫才會重新播放。
   void toast.offsetWidth;
   toast.classList.add("show");
 

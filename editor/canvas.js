@@ -2,19 +2,27 @@
 //
 // 標示圖層的像素尺寸跟著「畫面上顯示的大小」，而不是截圖原始大小，
 // 長圖也只需要重畫一張小很多的圖層；重畫時以 requestAnimationFrame 合併，每個畫面最多畫一次。
+//
+// Canvas 是「畫布」，程式可以在上面畫圖片、線條與文字。
+// 分成兩層的好處：拖曳時只需要重畫上層的線條，不用重畫整張截圖，所以比較順。
+// 注意：上層要畫什麼由 editor/main.js 決定，這個檔案只負責「何時畫、畫多大」。
 
 import { dom } from "./dom.js";
 import { state } from "./state.js";
 
 // Chrome 的 Canvas 單邊上限約 32767 像素，總面積也有上限。
 const MAX_OVERLAY_SIDE = 32000;
+// 數字中的底線只是方便閱讀，等於 120000000。
 const MAX_OVERLAY_AREA = 120_000_000;
 
+// ctx（context）是畫布的「畫筆」，所有繪圖動作都透過它。
 const overlayCtx = dom.overlay.getContext("2d");
 
+// 要畫什麼的函式（一開始是什麼都不做的空函式），以及是否已經安排好重畫。
 let drawOverlay = () => {};
 let frameRequested = false;
 
+// 由 editor/main.js 傳入真正的繪圖函式。
 export function setOverlayDrawer(drawer) {
   drawOverlay = drawer;
 }
@@ -38,6 +46,7 @@ export function setSource(sourceCanvas) {
   applyZoom();
 }
 
+// 讓標示圖層的大小跟著截圖的顯示大小，並重畫。
 function resizeOverlay() {
   if (!state.source) return;
 
@@ -65,8 +74,10 @@ function resizeOverlay() {
   drawNow();
 }
 
+// 預覽區的大小改變時（例如調整視窗），自動執行 resizeOverlay。
 new ResizeObserver(resizeOverlay).observe(dom.stage);
 
+// 立刻重畫標示圖層：先清空，再重新畫一次。
 export function drawNow() {
   frameRequested = false;
 
@@ -106,6 +117,7 @@ export function pxPerCss() {
 export function getCanvasPoint(event) {
   const rect = dom.overlay.getBoundingClientRect();
 
+  // 滑鼠在預覽圖上的位置 × （原圖寬度 ÷ 顯示寬度）= 在原圖上的位置。
   const x = ((event.clientX - rect.left) * state.width) / rect.width;
   const y = ((event.clientY - rect.top) * state.height) / rect.height;
 
@@ -136,6 +148,7 @@ window.addEventListener("scroll", requestDraw, { passive: true });
 
 // ---- 預覽縮放 ----
 
+// 按放大、縮小按鈕時，依序使用的比例（1 = 100%）。
 const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 // 「實際大小」（100%）時的 CSS 寬度：截圖的一個像素對應螢幕上的一個像素。
@@ -143,6 +156,7 @@ function actualCssWidth() {
   return state.width / (window.devicePixelRatio || 1);
 }
 
+// 目前的縮放比例。「符合寬度」時沒有固定的數字，所以用實際顯示的寬度計算。
 function currentZoom() {
   if (state.zoom != null) return state.zoom;
 
@@ -150,6 +164,7 @@ function currentZoom() {
   return width > 0 ? width / actualCssWidth() : 1;
 }
 
+// 更新百分比文字，並停用不能再按的按鈕。加減 0.001 是為了容許小數的誤差。
 export function updateZoomControls() {
   const zoom = currentZoom();
   const percent = `${Math.round(zoom * 100)}%`;
@@ -202,6 +217,7 @@ export function setZoom(zoom, anchor) {
   }
 }
 
+// 放大（direction 為 1）或縮小（-1）一級。
 function stepZoom(direction, anchor) {
   const zoom = currentZoom();
 
@@ -214,6 +230,7 @@ function stepZoom(direction, anchor) {
   }
 }
 
+// 設定縮放按鈕與滾輪，由 editor/main.js 在啟動時呼叫一次。
 export function initZoom() {
   dom.zoomInButton.addEventListener("click", () => stepZoom(1));
   dom.zoomOutButton.addEventListener("click", () => stepZoom(-1));
