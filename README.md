@@ -135,7 +135,6 @@ Chrome 不允許擴充功能擷取以下頁面：`chrome://` 開頭的內建頁�
 | `lib/constants.js` | 各檔案共用的固定名稱，例如訊息的種類 |
 | `lib/theme.js`、`theme-init.js`、`theme.css` | 淺色與深色外觀：切換、開啟頁面時先套用、顏色定義 |
 | `icons/` | 擴充功能圖示 |
-| `TESTING.md` | 修改後用來確認功能正常的實測清單 |
 
 ### 程式怎麼串在一起
 
